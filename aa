@@ -1,0 +1,14 @@
+#!/bin/sh
+
+mkdir -p build
+
+set -x
+
+while [ 1 ] ; do
+    inotifywait --timeout 60 \
+		--event close_write \
+		. \
+
+    make -j 1 -C build -f ../Makefile
+    date
+done
