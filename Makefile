@@ -16,7 +16,7 @@ $(PLUGIN_NAME).so: $(OBJS)
 	$(CC) $(LDFLAGS) -o $@ $^
 
 # Compile source files into object files
-%.o: ../%.c
+%.o: ../%.c plugin.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
 clean:
