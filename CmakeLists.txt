@@ -1,0 +1,29 @@
+haven't even tried to use this yet
+
+
+
+
+
+
+cmake_minimum_required(VERSION 3.10)
+project(QemuPluginExample C)
+
+# QEMU plugins require shared library format
+set(CMAKE_C_STANDARD 99)
+set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -fPIC -O2")
+
+# Find GLib-2.0 (required by qemu-plugin.h)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(GLIB2 REQUIRED glib-2.0)
+
+# Add your plugin source file
+add_library(my_plugin MODULE my_plugin.c)
+
+# Include paths - adjust QEMU_PATH if necessary
+include_directories(${GLIB2_INCLUDE_DIRS} /path/to/qemu/include)
+
+# Link against GLib
+target_link_libraries(my_plugin ${GLIB2_LIBRARIES})
+
+# Ensure the output is named properly (e.g., libmy_plugin.so)
+set_target_properties(my_plugin PROPERTIES PREFIX "lib")
