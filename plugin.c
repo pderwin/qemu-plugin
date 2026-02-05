@@ -173,8 +173,8 @@ static void execution_callback(unsigned int cpu_index, void *udata)
    /*
     * 'udata' is formatted below as 'output' in vcpu_tb_trans()
     */
-   cpu->last_disas     = ei->disas;
-   cpu->last_inst_addr = ei->inst_addr;
+   cpu->last_disas         = ei->disas;
+   cpu->last_inst_addr     = ei->inst_addr;
    cpu->last_is_rts_or_rte = ei->is_rts_or_rte;
 
 //   qemu_plugin_printf("--- DONE --- \n\n");
@@ -263,8 +263,8 @@ static void vcpu_tb_trans (qemu_plugin_id_t id, struct qemu_plugin_tb *tb)
 	  * main part of formatted output.  Allocates a string that will be passed
 	  * along to the callback
 	  */
-	 char *output = g_strdup_printf("%08lx | %08x |          | %-30.30s | %-30.30s ",
-					insn_vaddr, insn_opcode, insn_disas, addr_str);
+	 char *output = g_strdup_printf("%08lx | %08x |          | %-30.30s | %-30.30s | %5d | ",
+					insn_vaddr, insn_opcode, insn_disas, addr_str, line_number_lookup(insn_vaddr) );
 	 ei->disas = output;
 
 	 qemu_plugin_register_vcpu_mem_cb(insn, memory_callback,

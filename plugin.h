@@ -81,3 +81,6 @@ void     register_parse    (uint32_t hwaddr, qemu_plugin_mem_value value);
  * vector_table.c
  */
 void vector_table_parse( uint32_t hwaddr, qemu_plugin_mem_value value);
+
+uint32_t line_number_lookup (uint32_t address);
+void     line_number_load(const char* elf_name);

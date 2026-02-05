@@ -13,6 +13,12 @@ subr_t
     subrs[] = {
    { "baud_rate_change",                "rate%d" },
    { "clock_speed_set",                 "speed" },
+   { "cl_process_ct_cmd",               "" },
+   { "cl_process_rl_cmd",               "" },
+   { "cl_process_vb_cmd",               "" },
+   { "cl_process_vm_cmd",               "" },
+   { "cl_process_vj_cmd",               "" },
+
    { "command_parser",                  "" },
    { "is_serial_recv_available",        "" },
    { "queue_command",                   "cmd" },
@@ -29,21 +35,26 @@ subr_t
    { "serial_xmit_buffer_change_state", "state"},
    { "spi_init",                        "" },
    { "spi_xmit",                        "cmd" },
+   { "strcmp",                          "s1%s,s2%s" },
+   { "strncmp",                         "s1%s,s2%s,len" },
    { "tpu_2bit_field_set",              "reg,channel%C,request" },
-   { "tpu_function_select",             "CFSRn,channel%C,function%F" },
+   { "tpu_function_select",             "CFSRn%f,channel%C,function%F" },
    { "tpu_cfg_function_OC",             "channel%C,HSRQ_code" },
    { "tpu_cfg_function_dio",            "channel%C,HSRQ_code" },
    { "tpu_cfg_function_pwm",            "channel%C,p1,p2" },
    { "tpu_disable_interrupts",          "" },
    { "tpu_configure_prescalers",        "p0,p1,p2" },
+   { "tpu_start_DIO",                   "channel%C" },
    { "tpu_wait_for_complete",           "channel%C" },
    { "vector_table_init",           "" },
 };
 
 #define ARRAY_SIZE(x) (sizeof(x) / sizeof(x[0]))
 
+static void cfsr_name      (uint32_t arg);
 static void process_arg    (char format, uint32_t arg);
 static void process_varargs(uint32_t fmt_addr, uint32_t sp);
+static void read_string    (uint32_t str_addr, char *dst, uint32_t size);
 static void scan_symbols   (void);
 
 /*-------------------------------------------------------------------------
@@ -110,6 +121,7 @@ void check_subroutines (CPU *cpu, ExecutionCbInfo_t *ei)
 
    if (!symbols_scanned) {
       scan_symbols();
+      line_number_load("firmware.line_numbers");
       symbols_scanned = 1;
    }
 
@@ -252,10 +264,10 @@ static void process_arg(char format, uint32_t arg)
    switch(format) {
        case 'c':   /* channel name */
 	  if (arg == '\r') {
-	     qemu_plugin_printf("\\r", arg);
+	     qemu_plugin_printf("'\\r'", arg);
 	  }
 	  else if (arg == '\n') {
-	     qemu_plugin_printf("\\n", arg);
+	     qemu_plugin_printf("'\\n'", arg);
 	  }
 	  else {
 	     qemu_plugin_printf("'%c' ", arg);
@@ -270,9 +282,22 @@ static void process_arg(char format, uint32_t arg)
        case 'd':
 	  qemu_plugin_printf("%d", arg);
 	  break;
-       case 's':
-	  qemu_plugin_printf("%s", arg);
+
+	  /*
+	   * write CFSRn as a register name
+	   */
+       case 'f':
+	  cfsr_name(arg);
 	  break;
+       case 's':
+       {
+	  char
+	     str[80];
+	  read_string(arg, str, sizeof(str));
+	  qemu_plugin_printf("'%s'", str);
+       }
+       break;
+
        case 'x':
 	  qemu_plugin_printf("0x%x", arg);
 	  break;
@@ -280,6 +305,79 @@ static void process_arg(char format, uint32_t arg)
 	  qemu_plugin_printf("%s: Error: invalid format: '%c' ", __func__, format);
 	  exit(1);
    }
+}
+
+/*-------------------------------------------------------------------------
+ *
+ * name:        cfsr_name
+ *
+ * description:
+ *
+ * input:
+ *
+ * output:
+ *
+ *-------------------------------------------------------------------------*/
+static void cfsr_name (uint32_t arg)
+{
+   char
+      *cp = "???";
+
+   switch(arg) {
+       case 0xfffe0c:
+	  cp = "CFSR0";
+	  break;
+   }
+
+   qemu_plugin_printf("%s", cp);
+}
+
+/*-------------------------------------------------------------------------
+ *
+ * name:        read_string
+ *
+ * description:
+ *
+ * input:
+ *
+ * output:
+ *
+ *-------------------------------------------------------------------------*/
+static void read_string(uint32_t str_addr, char *dst, uint32_t size)
+{
+   char
+      *dst_cp;
+   uint32_t
+      i,
+      wrd,
+      wrds;
+
+   /*
+    * Accumulate the format string
+    */
+   dst_cp = dst;
+   wrds = size / 4;
+
+   for (i=0; i< wrds; i++, dst_cp += 4, str_addr += 4) {
+
+      wrd = bswap_32(memory_read(str_addr));
+
+      memcpy(dst_cp, &wrd, sizeof(4));
+   }
+
+   /*
+    * If the string includes a newline, kill it.
+    */
+   dst_cp = strchr(dst, '\n');
+
+   if (dst_cp) {
+      *dst_cp = 0;
+   }
+
+   /*
+    * guarantee the string is NULL terminated
+    */
+   dst[size-1] = 0;
 }
 
 /*-------------------------------------------------------------------------
