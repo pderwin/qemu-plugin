@@ -1,6 +1,6 @@
 # Define the plugin name and source files
 PLUGIN_NAME := qemu_plugin
-SRCS        := plugin.c mem.c check_subroutines.c util.c
+SRCS        := plugin.c mem.c check_subroutines.c register_parse.c sim.c tpu.c util.c vector_table.c
 OBJS        := $(SRCS:.c=.o)
 
 # QEMU header paths (adjust if QEMU is installed elsewhere)
@@ -16,7 +16,8 @@ $(PLUGIN_NAME).so: $(OBJS)
 	$(CC) $(LDFLAGS) -o $@ $^
 
 # Compile source files into object files
-%.o: ../%.c plugin.h
+%.o: ../%.c ../plugin.h
+	@echo [GCC] $< ; \
 	$(CC) $(CFLAGS) -c $< -o $@
 
 clean:

@@ -73,9 +73,13 @@ void memory_callback(unsigned int cpu_index,
       qemu_plugin_printf(" | %-30.30s | ", addr_str);
 
       /*
-       * translate the instruction address
+       * breakdown of register values.
        */
-      qemu_plugin_hwaddr_symbol(ei->inst_addr, addr_str, sizeof(addr_str));
-      qemu_plugin_printf("%s\n", addr_str);
+//      qemu_plugin_hwaddr_symbol(ei->inst_addr, addr_str, sizeof(addr_str));
+//      qemu_plugin_printf("%s\n", addr_str);
+      vector_table_parse(vaddr, value);
+      register_parse(vaddr, value);
+
+      qemu_plugin_printf("\n");
    }
 }

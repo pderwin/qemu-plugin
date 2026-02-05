@@ -4,6 +4,10 @@
 #include <glib.h>
 #include <qemu-plugin.h>
 
+#ifndef ARRAY_SIZE
+#define ARRAY_SIZE(x) (sizeof(x) / sizeof(x[0]))
+#endif
+
 typedef struct {
    struct qemu_plugin_register
       *handle;
@@ -31,7 +35,7 @@ typedef struct {
    GPtrArray *registers;
 
    /* ptr. specifically to the PC register */
-   Register *pc_reg;
+//   Register *pc_reg;
 
    /* ptr. specifically to the SP register */
    Register *sp_reg;
@@ -53,9 +57,27 @@ void memory_callback(unsigned int cpu_index,
 		     qemu_plugin_meminfo_t meminfo,
 		     uint64_t vaddr,    // memory access virtual address
 		     void *udata);
+
+/*
+ * sim.c
+ */
+void        sim_parser (uint32_t offset, qemu_plugin_mem_value value);
+
+/*
+ * tpu.c
+ */
+const char *tpu_function_name(uint32_t func);
+void        tpu_parser (uint32_t offset, qemu_plugin_mem_value value);
+
 /*
  * util.c
  */
 uint32_t memory_read (uint32_t addr);
 
-void check_subroutines      (CPU *cpu, ExecutionCbInfo_t *ei);
+void     check_subroutines      (CPU *cpu, ExecutionCbInfo_t *ei);
+void     register_parse    (uint32_t hwaddr, qemu_plugin_mem_value value);
+
+/*
+ * vector_table.c
+ */
+void vector_table_parse( uint32_t hwaddr, qemu_plugin_mem_value value);

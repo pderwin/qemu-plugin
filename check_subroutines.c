@@ -1,3 +1,4 @@
+#include <byteswap.h>
 #include "plugin.h"
 
 static uint32_t symbols_scanned = 0;
@@ -10,29 +11,40 @@ typedef struct {
 
 subr_t
     subrs[] = {
-   { "baud_rate_change",            "rate%d" },
-   { "clock_speed_set",             "speed" },
-   { "command_parser",              "cmd" },
-   { "queue_command",               "cmd" },
-   { "execute_commands",            "" },  // no arguments on stack
-   { "period_of",                   "" },
-   { "port_e_make_output",          "mask" },
-   { "printf",                      "fmt%s" },
-   { "qsm_init",                    "" },
-   { "serial_init",                 "" },
-   { "spi_init",                    "" },
-   { "spi_xmit",                    "cmd" },  // one argument
-   { "TPU_channel_function_select", "CFSRn,channel,function" },  // no arguments on stack
-   { "tpu_configure_function_dio",  "channel,HSRQ_code" },  // no arguments on stack
-   { "tpu_disable_interrupts",      "" },  // no arguments on stack
-   { "tpu_configure_prescalers",    "p0,p1,p2" },  // no arguments on stack
+   { "baud_rate_change",                "rate%d" },
+   { "clock_speed_set",                 "speed" },
+   { "command_parser",                  "" },
+   { "is_serial_recv_available",        "" },
+   { "queue_command",                   "cmd" },
+   { "execute_commands",                "" },
+   { "out_char",                        "ch%c" },
+   { "pack_pwm_parms",                  "p0,p1,p2" },
+   { "period_of",                       "" },
+   { "port_e_make_output",              "mask" },
+   { "printf",                          "fmt%v" },  // varargs
+   { "qsm_init",                        "" },
+   { "serial_init",                     "" },
+   { "ser_recv_getc",                   ""},
+   { "ser_recv_str",                    "cp"},
+   { "serial_xmit_buffer_change_state", "state"},
+   { "spi_init",                        "" },
+   { "spi_xmit",                        "cmd" },
+   { "tpu_2bit_field_set",              "reg,channel%C,request" },
+   { "tpu_function_select",             "CFSRn,channel%C,function%F" },
+   { "tpu_cfg_function_OC",             "channel%C,HSRQ_code" },
+   { "tpu_cfg_function_dio",            "channel%C,HSRQ_code" },
+   { "tpu_cfg_function_pwm",            "channel%C,p1,p2" },
+   { "tpu_disable_interrupts",          "" },
+   { "tpu_configure_prescalers",        "p0,p1,p2" },
+   { "tpu_wait_for_complete",           "channel%C" },
    { "vector_table_init",           "" },
 };
 
 #define ARRAY_SIZE(x) (sizeof(x) / sizeof(x[0]))
 
-static void process_arg  (char format, uint32_t arg);
-static void scan_symbols (void);
+static void process_arg    (char format, uint32_t arg);
+static void process_varargs(uint32_t fmt_addr, uint32_t sp);
+static void scan_symbols   (void);
 
 /*-------------------------------------------------------------------------
  *
@@ -164,7 +176,12 @@ void check_subroutines (CPU *cpu, ExecutionCbInfo_t *ei)
 
 	 arg = memory_read(sp + sp_offset);
 
-	 process_arg(format, arg);
+	 if (format == 'v') {
+	    process_varargs(arg, sp+sp_offset+4);
+	 }
+	 else {
+	    process_arg(format, arg);
+	 }
 
 	 sp_offset += 4;
 	 tok = strtok(NULL, ",");
@@ -200,6 +217,25 @@ void check_subroutines (CPU *cpu, ExecutionCbInfo_t *ei)
    qemu_plugin_printf("\n");
 }
 
+static const char *channel_names[] = {
+   "CHANNEL_0",
+   "CHANNEL_1",
+   "CHANNEL_2",
+   "CHANNEL_3",
+   "CHANNEL_4",
+   "CHANNEL_5",
+   "CHANNEL_6",
+   "CHANNEL_7",
+   "CHANNEL_8",
+   "POS_X_SWITCH",
+   "NEG_X_SWITCH",
+   "NEG_Y_SWITCH",
+   "POS_Y_SWITCH",
+   "NEG_Z_SWITCH",
+   "CHANNEL_14",
+   "POS_Z_SWITCH"
+};
+
 /*-------------------------------------------------------------------------
  *
  * name:        process_arg
@@ -214,8 +250,28 @@ void check_subroutines (CPU *cpu, ExecutionCbInfo_t *ei)
 static void process_arg(char format, uint32_t arg)
 {
    switch(format) {
+       case 'c':   /* channel name */
+	  if (arg == '\r') {
+	     qemu_plugin_printf("\\r", arg);
+	  }
+	  else if (arg == '\n') {
+	     qemu_plugin_printf("\\n", arg);
+	  }
+	  else {
+	     qemu_plugin_printf("'%c' ", arg);
+	  }
+	  break;
+       case 'C':   /* channel name */
+	  qemu_plugin_printf("%s", channel_names[arg]);
+	  break;
+       case 'F':   /* TPU function name */
+	  qemu_plugin_printf("%s", tpu_function_name(arg));
+	  break;
        case 'd':
 	  qemu_plugin_printf("%d", arg);
+	  break;
+       case 's':
+	  qemu_plugin_printf("%s", arg);
 	  break;
        case 'x':
 	  qemu_plugin_printf("0x%x", arg);
@@ -224,6 +280,60 @@ static void process_arg(char format, uint32_t arg)
 	  qemu_plugin_printf("%s: Error: invalid format: '%c' ", __func__, format);
 	  exit(1);
    }
+}
+
+/*-------------------------------------------------------------------------
+ *
+ * name:        process_varargs
+ *
+ * description:
+ *
+ * input:
+ *
+ * output:
+ *
+ *-------------------------------------------------------------------------*/
+static void process_varargs(uint32_t fmt_addr, uint32_t sp)
+{
+   char
+      fmt[80],
+      *fmt_cp;
+   uint32_t
+      a0, a1, a2,
+      i,
+      offset,
+      wrd;
+
+   (void) fmt;
+
+   /*
+    * Accumulate the format string
+    */
+   fmt_cp = fmt;
+
+   for (i=0, offset=0; i<20; i++, offset += 4) {
+
+      wrd = bswap_32(memory_read(fmt_addr+offset));
+
+      memcpy(fmt_cp+offset, &wrd, sizeof(4));
+   }
+
+   /*
+    * If the format includes a newline, kill it.
+    */
+   fmt_cp = strchr(fmt, '\n');
+   if (fmt_cp) {
+      *fmt_cp = 0;
+   }
+
+   /*
+    * Pull in right number of args
+    */
+   a0 = memory_read(sp);
+   a1 = memory_read(sp+4);
+   a2 = memory_read(sp+8);
+
+   qemu_plugin_printf(fmt, a0,a1,a2);
 }
 
 /*-------------------------------------------------------------------------

@@ -9,6 +9,6 @@ while [ 1 ] ; do
 		--event close_write \
 		. \
 
-    make -j 1 -C build -f ../Makefile
+    make -j 2 -C build -f ../Makefile
     date
 done

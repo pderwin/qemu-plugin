@@ -37,27 +37,18 @@ static uint32_t register_read (Register *reg)
    uint32_t
       val;
 
+   g_byte_array_set_size(reg->new_byte_array, 0);
+   qemu_plugin_read_register(reg->handle, reg->new_byte_array);
+
    /*
-    * All the registers I care about are 4 bytes long.  If that is the
-    * case, then take the byte array and convert into a little-endian
-    * uint32_t value.
+    * Convert byte array to a 32-bit integer
     */
-   if (reg->sz == 4) {
-      g_byte_array_set_size(reg->new_byte_array, 0);
-      qemu_plugin_read_register(reg->handle, reg->new_byte_array);
+   memcpy(&val, reg->new_byte_array->data, 4);
 
-      /*
-       * Convert byte array to a 32-bit integer
-       */
-      memcpy(&val, reg->new_byte_array->data, 4);
-
-      /*
-       * Get to little endian
-       */
-      return bswap_32(val);
-   }
-
-   return 0;
+   /*
+    * Get to little endian
+    */
+   return bswap_32(val);
 }
 
 /*-------------------------------------------------------------------------
@@ -353,9 +344,14 @@ static GPtrArray *registers_init(CPU *cpu, int vcpu_index)
 
       Register *reg = init_vcpu_register(rd);
 
-      g_ptr_array_add(registers, reg);
+      /*
+       * Do NOT add any register that is other than 32-bit, or the PC itself.  It's value
+       * cannot be trusted during the callback
+       */
+      if (strcmp(reg->name, "pc") && (reg->sz == 4) ) {
+	 g_ptr_array_add(registers, reg);
+      }
 
-      if (!strcmp(reg->name, "pc")) { cpu->pc_reg = reg; }
       if (!strcmp(reg->name, "sp")) { cpu->sp_reg = reg; }
 
    } // for each reg in list
